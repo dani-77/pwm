@@ -40,6 +40,15 @@
 # matching wallpaper art. A script that ignores its arguments still works.
 # startup_script = "/etc/xdg/pwm/startup.sh"
 
+# ── Scratchpad ───────────────────────────────────────────────────────────
+# The terminal that M-s shows and hides: the one in [apps], when it is st,
+# xterm, uxterm, urxvt, alacritty or kitty, and st otherwise. To run another
+# command, set it here. class is how pwm knows its window (either half of
+# WM_CLASS), so the command has to set it too.
+[scratchpad]
+# command = "xterm -name Notes -e vim"
+# class = "Notes"
+
 # ── Window rules ─────────────────────────────────────────────────────────
 # Which window class opens on which tag. Rules here are overlaid onto the
 # built-in list by class: one for a class already covered below replaces

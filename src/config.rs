@@ -27,11 +27,9 @@ impl Default for LayoutConfig {
 /// Workspace settings
 pub const WORKSPACES: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-/// Scratchpad settings
+/// Scratchpad settings; what it runs is in `config.toml`, see `[scratchpad]`
 pub struct ScratchPadConfig {
     pub name: &'static str,
-    pub command: &'static str,
-    pub class_name: &'static str,
     pub width_ratio: f64,
     pub height_ratio: f64,
 }
@@ -40,8 +38,6 @@ impl Default for ScratchPadConfig {
     fn default() -> Self {
         Self {
             name: "terminal",
-            command: "st -c StScratchpad",
-            class_name: "StScratchpad",
             width_ratio: 0.8,
             height_ratio: 0.8,
         }

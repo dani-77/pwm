@@ -137,6 +137,11 @@ What you can configure:
   script can pick matching wallpaper art if it wants to - the shipped
   `/etc/xdg/pwm/startup.sh` does exactly that. A script that ignores its
   arguments keeps working unchanged.
+- **`[scratchpad]`** - the scratchpad uses the terminal in `[apps]` when it is
+  `st`, `xterm`, `uxterm`, `urxvt`, `alacritty` or `kitty`, and `st`
+  otherwise. Set `command` here to run something else, and `class` to the
+  class of its window, e.g. `command = "xterm -name Notes -e vim"` with
+  `class = "Notes"`.
 - **`[[window_rule]]`** - which window class opens on which tag. Rules are
   overlaid onto the built-in list by class: one for a class already covered
   replaces just its tag, a new class gets added, and anything you don't

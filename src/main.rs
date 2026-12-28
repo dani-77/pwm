@@ -5,6 +5,7 @@ mod keybindings;
 mod keyboard;
 mod layouts;
 mod reload;
+mod scratchpads;
 mod user_config;
 mod xwatch;
 
@@ -28,6 +29,7 @@ use std::sync::atomic::Ordering;
 use config::PwmConfig;
 use keybindings::{RESTART_REQUESTED, mouse_bindings, raw_key_bindings};
 use layouts::layouts;
+use scratchpads::ClassOrInstance;
 
 /// Set on the process the restart below re-execs: the session's startup
 /// script already ran, so the new process skips it.
@@ -106,8 +108,8 @@ fn main() -> Result<()> {
     // Scratchpad
     let (nsp, toggle_nsp) = NamedScratchPad::new(
         pwm_config.scratchpad.name,
-        pwm_config.scratchpad.command,
-        ClassName(pwm_config.scratchpad.class_name),
+        user_config.scratchpad.command.clone(),
+        ClassOrInstance(user_config.scratchpad.class.clone()),
         FloatingCentered::new(
             pwm_config.scratchpad.width_ratio,
             pwm_config.scratchpad.height_ratio,

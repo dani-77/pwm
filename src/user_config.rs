@@ -49,6 +49,23 @@ impl Default for Apps {
     }
 }
 
+/// `[scratchpad]`: the terminal to run, and the class its window has - how
+/// pwm tells it apart from every other terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scratchpad {
+    pub command: String,
+    pub class: String,
+}
+
+impl Default for Scratchpad {
+    fn default() -> Self {
+        Self {
+            command: "st -c StScratchpad".to_string(),
+            class: "StScratchpad".to_string(),
+        }
+    }
+}
+
 /// A single "windows of this class open on this tag" rule.
 #[derive(Debug, Clone)]
 pub struct WindowRule {
@@ -126,6 +143,7 @@ pub struct BindSpec {
 pub struct UserConfig {
     pub theme: Theme,
     pub apps: Apps,
+    pub scratchpad: Scratchpad,
     pub window_rules: Vec<WindowRule>,
     pub float_rules: Vec<FloatRule>,
     pub bar_widgets: Vec<String>,
@@ -207,6 +225,8 @@ struct RawConfig {
     theme: RawThemeSection,
     #[serde(default)]
     apps: RawApps,
+    #[serde(default)]
+    scratchpad: RawScratchpad,
     #[serde(default, rename = "window_rule")]
     window_rules: Vec<RawWindowRule>,
     #[serde(default, rename = "float_rule")]
@@ -264,6 +284,46 @@ impl RawApps {
             startup_script: self.startup_script.unwrap_or(default.startup_script),
         }
     }
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RawScratchpad {
+    command: Option<String>,
+    class: Option<String>,
+}
+
+impl RawScratchpad {
+    /// Without a command, the scratchpad is the `[apps]` terminal.
+    fn resolve(self, terminal: &str) -> Scratchpad {
+        let set = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
+        let class = set(self.class).unwrap_or_else(|| Scratchpad::default().class);
+        let command = set(self.command)
+            .or_else(|| with_class(terminal, &class))
+            .unwrap_or_else(|| {
+                warn!(
+                    terminal,
+                    "don't know how to name this terminal's window, using st for the scratchpad; \
+                     set [scratchpad] command to change it"
+                );
+                format!("st -c {class}")
+            });
+        Scratchpad { command, class }
+    }
+}
+
+/// The command for a terminal whose window has `class` in its WM_CLASS, or
+/// `None` for a terminal pwm doesn't know. Its own arguments are kept.
+fn with_class(terminal: &str, class: &str) -> Option<String> {
+    let mut words = terminal.split_whitespace();
+    let program = words.next()?;
+    let flag = match program.rsplit('/').next()? {
+        "st" => "-c",
+        "xterm" | "uxterm" | "urxvt" => "-name",
+        "alacritty" | "kitty" => "--class",
+        _ => return None,
+    };
+    let command = [program, flag, class].into_iter().chain(words);
+    Some(command.collect::<Vec<_>>().join(" "))
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -451,14 +511,69 @@ fn resolve_binds(raw: Vec<RawBind>) -> Option<Vec<BindSpec>> {
 /// section it can be missing or invalid in from it.
 pub fn load() -> UserConfig {
     let raw = read_raw_config();
+    let apps = raw.apps.resolve();
 
     UserConfig {
         theme: resolve_theme(raw.theme),
-        apps: raw.apps.resolve(),
+        scratchpad: raw.scratchpad.resolve(&apps.terminal),
+        apps,
         window_rules: resolve_window_rules(raw.window_rules),
         float_rules: resolve_float_rules(raw.float_rules),
         bar_widgets: raw.bar.widgets.unwrap_or_else(default_bar_widgets),
         binds: resolve_binds(raw.binds),
         keyboard: raw.keyboard.resolve(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratchpad(toml: &str) -> Scratchpad {
+        let raw: RawConfig = toml::from_str(toml).expect("valid toml");
+        raw.scratchpad.resolve(&raw.apps.resolve().terminal)
+    }
+
+    #[test]
+    fn scratchpad_is_st_by_default() {
+        assert_eq!(scratchpad(""), Scratchpad::default());
+        let example = include_str!("../usr/share/pwm/config.toml.example");
+        assert_eq!(scratchpad(example), Scratchpad::default());
+    }
+
+    #[test]
+    fn scratchpad_follows_the_terminal() {
+        let command = |toml: &str| scratchpad(toml).command;
+        assert_eq!(
+            command("[apps]\nterminal = \"xterm\"\n"),
+            "xterm -name StScratchpad"
+        );
+        assert_eq!(
+            command("[apps]\nterminal = \"/usr/bin/alacritty -o x=1\"\n"),
+            "/usr/bin/alacritty --class StScratchpad -o x=1"
+        );
+        // Unknown or empty terminals fall back to st.
+        assert_eq!(
+            command("[apps]\nterminal = \"myterm\"\n"),
+            "st -c StScratchpad"
+        );
+        assert_eq!(command("[apps]\nterminal = \"\"\n"), "st -c StScratchpad");
+    }
+
+    #[test]
+    fn scratchpad_of_its_own() {
+        let c = scratchpad(
+            r#"
+            [apps]
+            terminal = "xterm"
+            [scratchpad]
+            command = "st -c Notes -e vim"
+            class = "Notes"
+        "#,
+        );
+        assert_eq!(c.command, "st -c Notes -e vim");
+        assert_eq!(c.class, "Notes");
+        let c = scratchpad("[scratchpad]\ncommand = \"\"\nclass = \" \"\n");
+        assert_eq!(c, Scratchpad::default());
     }
 }
